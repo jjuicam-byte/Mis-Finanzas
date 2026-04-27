@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Gestor de Finanzas</title>
+    <!-- Tailwind CSS para el diseño -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- React y ReactDOM -->
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <!-- Babel para compilar JSX en el navegador -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <!-- Módulos de Firebase (Compatibilidad para navegadores) -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+        import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+        import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+
+        // IMPORTANTE: Para que esto funcione fuera de este entorno, 
+        // necesitarías crear un proyecto gratuito en Firebase y poner tu configuración aquí.
+        // Como solución temporal para demostración, usaremos LocalStorage si Firebase falla.
+        window.firebaseModules = { initializeApp, getAuth, signInAnonymously, onAuthStateChanged, getFirestore, doc, setDoc, onSnapshot };
+    </script>
+
+    <style>
+        body { background-color: #f8fafc; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+        /* Animaciones simples */
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        .animate-fade-in { animation: fadeIn 0.3s ease-out forwards; }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+
+        // Íconos SVG simples para no depender de librerías externas que fallan
+        const Icons = {
+            Wallet: () => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a8 8 0 0 1-5.45 7.59c-.36.12-.76.15-1.15.15h-8A5 5 0 0 1 3 14.5V7c0-1.1.9-2 2-2h14z"/><path d="M19 11v4h-3a2 2 0 0 1 0-4h3z"/></svg>,
+            Cart: () => <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/></svg>,
+            Globe: () => <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>,
+            Phone: () => <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>,
+            Car: () => <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/></svg>,
+            Tv: () => <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="7" width="20" height="15" rx="2" ry="2"/><polyline points="17 2 12 7 7 2"/></svg>,
+            Plus: () => <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>,
+            Tag: () => <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>,
+            Calendar: () => <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>,
+            Users: () => <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>,
+            Copy: () => <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>,
+            Check: () => <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+        };
+
+        const App = () => {
+            const [income, setIncome] = useState(0);
+            const [expenses, setExpenses] = useState([]);
+            
+            const [selectedMonth, setSelectedMonth] = useState(() => {
+                const now = new Date();
+                return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+            });
+            const [copied, setCopied] = useState(false);
+            const [isAddingCategory, setIsAddingCategory] = useState(false);
+            const [newCategoryName, setNewCategoryName] = useState('');
+            
+            // Estado para sincronización usando LocalStorage (funcionará offline y sin login)
+            const [familyCode, setFamilyCode] = useState(() => localStorage.getItem('familyCode') || '');
+            const [savingStatus, setSavingStatus] = useState('Sincronizado');
+
+            const baseExpenses = [
+                { id: 1, category: 'Alimentación', amount: 0, iconType: 'Cart' },
+                { id: 2, category: 'Internet', amount: 0, iconType: 'Globe' },
+                { id: 3, category: 'Teléfono', amount: 0, iconType: 'Phone' },
+                { id: 4, category: 'Vehículo', amount: 0, iconType: 'Car' },
+                { id: 5, category: 'Suscripciones', amount: 0, iconType: 'Tv' },
+                { id: 6, category: 'Otros', amount: 0, iconType: 'Plus' },
+            ];
+
+            // Cargar datos locales al iniciar o cambiar de mes
+            useEffect(() => {
+                const loadData = () => {
+                    const storageKey = familyCode ? `finances_${familyCode}_${selectedMonth}` : `finances_local_${selectedMonth}`;
+                    const savedData = localStorage.getItem(storageKey);
+                    
+                    if (savedData) {
+                        const parsed = JSON.parse(savedData);
+                        setIncome(parsed.income || 0);
+                        
+                        // Fusionar datos guardados con base
+                        const merged = [];
+                        const baseMap = new Map(baseExpenses.map(e => [e.id, e]));
+                        
+                        (parsed.expenses || []).forEach(saved => {
+                            if (baseMap.has(saved.id)) {
+                                merged.push({ ...baseMap.get(saved.id), amount: saved.amount });
+                                baseMap.delete(saved.id);
+                            } else {
+                                merged.push({ ...saved, iconType: 'Tag' });
+                            }
+                        });
+                        
+                        baseMap.forEach(base => merged.push(base));
+                        merged.sort((a, b) => a.id - b.id);
+                        setExpenses(merged);
+                    } else {
+                        setIncome(0);
+                        setExpenses(baseExpenses);
+                    }
+                };
+
+                loadData();
+                
+                // Escuchar cambios en otras pestañas (simula sincronización real)
+                window.addEventListener('storage', loadData);
+                return () => window.removeEventListener('storage', loadData);
+            }, [selectedMonth, familyCode]);
+
+            // Guardar datos
+            const saveData = (newIncome, newExpenses) => {
+                setSavingStatus('Guardando...');
+                const storageKey = familyCode ? `finances_${familyCode}_${selectedMonth}` : `finances_local_${selectedMonth}`;
+                
+                const dataToSave = {
+                    income: newIncome,
+                    expenses: newExpenses.map(({ id, category, amount, iconType }) => ({ id, category, amount, iconType })),
+                    updatedAt: new Date().toISOString()
+                };
+                
+                localStorage.setItem(storageKey, JSON.stringify(dataToSave));
+                
+                setTimeout(() => setSavingStatus('Sincronizado'), 500);
+            };
+
+            const handleIncomeChange = (e) => {
+                const value = parseFloat(e.target.value) || 0;
+                setIncome(value);
+                saveData(value, expenses);
+            };
+
+            const handleExpenseChange = (id, value) => {
+                const amount = parseFloat(value) || 0;
+                const newExpenses = expenses.map(exp => 
+                    exp.id === id ? { ...exp, amount } : exp
+                );
+                setExpenses(newExpenses);
+                saveData(income, newExpenses);
+            };
+
+            const handleAddCategory = () => {
+                if (!newCategoryName.trim()) return;
+                const newExp = {
+                    id: Date.now(),
+                    category: newCategoryName.trim(),
+                    amount: 0,
+                    iconType: 'Tag'
+                };
+                const updatedExpenses = [...expenses, newExp];
+                setExpenses(updatedExpenses);
+                saveData(income, updatedExpenses);
+                setNewCategoryName('');
+                setIsAddingCategory(false);
+            };
+
+            const handleFamilyCodeChange = (e) => {
+                const code = e.target.value.trim();
+                setFamilyCode(code);
+                localStorage.setItem('familyCode', code);
+            };
+
+            const totalExpenses = expenses.reduce((acc, curr) => acc + curr.amount, 0);
+            const balance = income - totalExpenses;
+
+            const formatCurrency = (value) => {
+                return new Intl.NumberFormat('es-CL', {
+                    style: 'currency',
+                    currency: 'CLP',
+                    minimumFractionDigits: 0
+                }).format(value);
+            };
+
+            const handleCopyData = () => {
+                const tableHeader = "Categoría\tMonto\n";
+                const tableBody = expenses.map(e => `${e.category}\t${formatCurrency(e.amount)}`).join("\n");
+                const tableFooter = `\nTotal Gastos\t${formatCurrency(totalExpenses)}\nSueldo Líquido\t${formatCurrency(income)}\nBalance Mensual\t${formatCurrency(balance)}`;
+                const fullText = `Resumen Financiero (${selectedMonth})\n\n` + tableHeader + tableBody + tableFooter;
+
+                const textArea = document.createElement("textarea");
+                textArea.value = fullText;
+                document.body.appendChild(textArea);
+                textArea.select();
+                try {
+                    document.execCommand('copy');
+                    setCopied(true);
+                    setTimeout(() => setCopied(false), 3000);
+                } catch (err) {
+                    console.error('Error al copiar', err);
+                }
+                document.body.removeChild(textArea);
+            };
+
+            const renderIcon = (type) => {
+                const IconComponent = Icons[type] || Icons.Tag;
+                return <IconComponent />;
+            };
+
+            return (
+                <div className="min-h-screen bg-slate-50 p-4 md:p-8 text-slate-800 font-sans pb-20">
+                    <div className="max-w-4xl mx-auto">
+                        <header className="mb-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                            <div>
+                                <h1 className="text-2xl md:text-3xl font-bold text-indigo-900 flex items-center gap-2">
+                                    <Icons.Wallet /> Gestor de Finanzas
+                                </h1>
+                                <div className="flex flex-wrap items-center gap-3 mt-2">
+                                    <div className="flex items-center gap-2 bg-white px-3 py-1.5 rounded-lg border border-slate-200 shadow-sm focus-within:ring-2 focus-within:ring-indigo-500">
+                                        <Icons.Calendar />
+                                        <input 
+                                            type="month" 
+                                            value={selectedMonth}
+                                            onChange={(e) => setSelectedMonth(e.target.value)}
+                                            className="bg-transparent border-none p-0 focus:ring-0 text-slate-700 font-semibold cursor-pointer outline-none text-sm"
+                                        />
+                                    </div>
+                                    <span className="text-xs text-emerald-600 font-medium bg-emerald-50 px-2 py-1 rounded-full border border-emerald-100 flex items-center gap-1">
+                                        <Icons.Check /> {savingStatus}
+                                    </span>
+                                </div>
+                            </div>
+                            <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+                                <p className="text-xs font-medium text-slate-400 uppercase tracking-wider text-right">Balance Mensual</p>
+                                <p className={`text-2xl font-bold text-right ${balance >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
+                                    {formatCurrency(balance)}
+                                </p>
+                            </div>
+                        </header>
+
+                        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                            <div className="lg:col-span-1 space-y-6">
+                                <section className="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
+                                    <h2 className="text-lg font-semibold mb-4 text-emerald-700 flex items-center gap-2">Ingresos</h2>
+                                    <div>
+                                        <label className="block text-sm font-medium text-slate-500 mb-1">Sueldo Líquido</label>
+                                        <div className="relative">
+                                            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-medium">$</span>
+                                            <input 
+                                                type="number" 
+                                                value={income || ''}
+                                                className="w-full pl-8 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:outline-none text-lg font-semibold"
+                                                placeholder="0"
+                                                onChange={handleIncomeChange}
+                                            />
+                                        </div>
+                                    </div>
+                                </section>
+
+                                <section className="bg-indigo-900 text-white p-5 rounded-xl shadow-lg">
+                                    <h2 className="text-lg font-semibold mb-4">Resumen</h2>
+                                    <div className="flex justify-between items-end mb-2">
+                                        <span className="text-indigo-200 text-sm">Total Gastos</span>
+                                        <span className="text-xl font-bold">{formatCurrency(totalExpenses)}</span>
+                                    </div>
+                                    <div className="w-full bg-indigo-800 rounded-full h-2 mb-6">
+                                        <div className="bg-indigo-400 h-full transition-all duration-500 rounded-full" style={{ width: `${income > 0 ? Math.min((totalExpenses / income) * 100, 100) : 0}%` }}></div>
+                                    </div>
+
+                                    <div className="space-y-3">
+                                        {expenses.filter(e => e.amount > 0).sort((a,b) => b.amount - a.amount).map(exp => {
+                                            const percent = totalExpenses > 0 ? (exp.amount / totalExpenses) * 100 : 0;
+                                            return (
+                                                <div key={exp.id} className="w-full animate-fade-in">
+                                                    <div className="flex justify-between text-xs mb-1 text-indigo-100">
+                                                        <span className="truncate pr-2">{exp.category}</span>
+                                                        <span className="font-mono">{percent.toFixed(1)}%</span>
+                                                    </div>
+                                                    <div className="w-full bg-indigo-950/50 rounded-full h-1.5">
+                                                        <div className="bg-emerald-400 h-1.5 rounded-full transition-all duration-500" style={{ width: `${percent}%` }}></div>
+                                                    </div>
+                                                </div>
+                                            )
+                                        })}
+                                    </div>
+                                    <button onClick={handleCopyData} className="w-full mt-6 py-2 bg-indigo-800 hover:bg-indigo-700 rounded-lg text-sm font-medium flex items-center justify-center gap-2 border border-indigo-700 transition-colors">
+                                        {copied ? <Icons.Check /> : <Icons.Copy />}
+                                        {copied ? '¡Copiado!' : 'Copiar Resumen'}
+                                    </button>
+                                </section>
+                            </div>
+
+                            <div className="lg:col-span-2">
+                                <section className="bg-white p-5 rounded-xl shadow-sm border border-slate-200 h-full">
+                                    <h2 className="text-lg font-semibold mb-4 text-rose-600">Desglose de Gastos</h2>
+                                    
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                        {expenses.map((expense) => (
+                                            <div key={expense.id} className="p-3 bg-slate-50 rounded-lg border border-slate-200">
+                                                <div className="flex items-center gap-2 mb-2">
+                                                    <div className="text-indigo-600 bg-indigo-50 p-1.5 rounded-md">
+                                                        {renderIcon(expense.iconType)}
+                                                    </div>
+                                                    <span className="font-medium text-slate-700 text-sm">{expense.category}</span>
+                                                </div>
+                                                <div className="relative">
+                                                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-medium">$</span>
+                                                    <input 
+                                                        type="number" 
+                                                        value={expense.amount || ''}
+                                                        className="w-full pl-8 pr-3 py-2 bg-white border border-slate-200 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:outline-none text-base"
+                                                        placeholder="0"
+                                                        onChange={(e) => handleExpenseChange(expense.id, e.target.value)}
+                                                    />
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+
+                                    <div className="mt-6 pt-4 border-t border-slate-100">
+                                        {!isAddingCategory ? (
+                                            <button onClick={() => setIsAddingCategory(true)} className="flex items-center gap-2 text-indigo-600 font-medium text-sm bg-indigo-50 px-4 py-2 rounded-lg w-full sm:w-auto justify-center">
+                                                <Icons.Plus /> Agregar gasto personalizado
+                                            </button>
+                                        ) : (
+                                            <div className="flex flex-col sm:flex-row gap-2 bg-slate-50 p-3 rounded-lg border border-indigo-100 animate-fade-in">
+                                                <input 
+                                                    type="text" 
+                                                    value={newCategoryName}
+                                                    onChange={(e) => setNewCategoryName(e.target.value)}
+                                                    placeholder="Nombre (Ej. Médico)"
+                                                    className="flex-1 px-3 py-2 border border-slate-200 rounded-lg focus:ring-2 focus:ring-indigo-500 text-sm"
+                                                    onKeyDown={(e) => e.key === 'Enter' && handleAddCategory()}
+                                                    autoFocus
+                                                />
+                                                <div className="flex gap-2">
+                                                    <button onClick={handleAddCategory} className="flex-1 px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-medium">Guardar</button>
+                                                    <button onClick={() => setIsAddingCategory(false)} className="flex-1 px-4 py-2 bg-slate-200 text-slate-700 rounded-lg text-sm font-medium">Cancelar</button>
+                                                </div>
+                                            </div>
+                                        )}
+                                    </div>
+
+                                    <div className="mt-8 p-4 bg-amber-50 rounded-lg border border-amber-200">
+                                        <div className="flex items-start gap-3">
+                                            <div className="text-amber-600 mt-0.5"><Icons.Users /></div>
+                                            <div>
+                                                <h4 className="text-amber-900 font-semibold text-sm mb-1">Identificador Local</h4>
+                                                <p className="text-amber-700 text-xs mb-3">
+                                                    Como esta versión no requiere login, los datos se guardan en la memoria de este teléfono. Ingresa un código si quieres organizar distintas "cuentas" en este mismo equipo.
+                                                </p>
+                                                <input 
+                                                    type="text"
+                                                    placeholder="Código opcional"
+                                                    value={familyCode}
+                                                    onChange={handleFamilyCodeChange}
+                                                    className="w-full sm:w-auto px-3 py-2 border border-amber-200 rounded-lg text-sm"
+                                                />
+                                            </div>
+                                        </div>
+                                    </div>
+                                </section>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
